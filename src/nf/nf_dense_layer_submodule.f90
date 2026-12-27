@@ -28,7 +28,7 @@ contains
     real :: dw(self % input_size, self % output_size)
     integer :: i
 
-    db = gradient * self % activation % eval_prime(self % z)
+    db = self % activation % backprop(self % z, gradient)
 !    dw = matmul(reshape(input, [size(input), 1]), reshape(db, [1, size(db)]))
     do concurrent (i = 1:size(db))
       self % dw(:,i) = self % dw(:,i) + input(:) * db(i)
