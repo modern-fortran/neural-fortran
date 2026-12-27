@@ -29,8 +29,10 @@ module nf_activation
     procedure(eval_2d_i), deferred :: eval_2d_prime
     procedure(eval_3d_i), deferred :: eval_3d
     procedure(eval_3d_i), deferred :: eval_3d_prime
+    procedure :: backprop_1d
     procedure :: get_name
 
+    generic :: backprop => backprop_1d
     generic :: eval => eval_1d, eval_2d, eval_3d
     generic :: eval_prime => eval_1d_prime, eval_2d_prime, eval_3d_prime
 
@@ -141,6 +143,7 @@ module nf_activation
     procedure :: eval_2d_prime => eval_2d_softmax_prime
     procedure :: eval_3d       => eval_3d_softmax
     procedure :: eval_3d_prime => eval_3d_softmax_prime
+    procedure :: backprop_1d   => backprop_1d_softmax
   end type softmax
 
   type, extends(activation_function) :: softplus
@@ -500,11 +503,25 @@ contains
   end function eval_1d_softmax
 
   pure function eval_1d_softmax_prime(self, x) result(res)
+    ! Only the diagonal of the softmax Jacobian, y * (1 - y).
+    ! To backpropagate a gradient through softmax, use backprop instead.
     class(softmax), intent(in) :: self
     real, intent(in) :: x(:)
     real :: res(size(x))
     res = self%eval_1d(x) * (1 - self%eval_1d(x))
   end function eval_1d_softmax_prime
+
+  pure function backprop_1d_softmax(self, x, gradient) result(res)
+    ! Softmax couples its outputs, so its Jacobian diag(y) - y y^T is not
+    ! diagonal: dL/dx = y * (dL/dy - dot(dL/dy, y)).
+    class(softmax), intent(in) :: self
+    real, intent(in) :: x(:)
+    real, intent(in) :: gradient(:)
+    real :: res(size(x))
+    real :: y(size(x))
+    y = self % eval_1d(x)
+    res = y * (gradient - dot_product(gradient, y))
+  end function backprop_1d_softmax
 
   pure function eval_2d_softmax(self, x) result(res)
     class(softmax), intent(in) :: self
@@ -515,6 +532,7 @@ contains
   end function eval_2d_softmax
 
   pure function eval_2d_softmax_prime(self, x) result(res)
+    ! Only the diagonal of the softmax Jacobian, y * (1 - y).
     class(softmax), intent(in) :: self
     real, intent(in) :: x(:,:)
     real :: res(size(x,1),size(x,2))
@@ -530,6 +548,7 @@ contains
   end function eval_3d_softmax
 
   pure function eval_3d_softmax_prime(self, x) result(res)
+    ! Only the diagonal of the softmax Jacobian, y * (1 - y).
     class(softmax), intent(in) :: self
     real, intent(in) :: x(:,:,:)
     real :: res(size(x,1),size(x,2),size(x,3))
@@ -781,6 +800,15 @@ contains
     end select
 
   end function get_activation_by_name
+
+  pure function backprop_1d(self, x, gradient) result(res)
+    ! Chain rule through an elementwise activation: dL/dx = dL/dy * f'(x).
+    class(activation_function), intent(in) :: self
+    real, intent(in) :: x(:)
+    real, intent(in) :: gradient(:)
+    real :: res(size(x))
+    res = gradient * self % eval_1d_prime(x)
+  end function backprop_1d
 
   pure function get_name(self) result(name)
     class(activation_function), intent(in) :: self
